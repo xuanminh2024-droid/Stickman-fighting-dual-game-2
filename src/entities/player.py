@@ -51,7 +51,10 @@ class Player(pygame.sprite.Sprite):
         self.equipped_weapon = None
         self.attack_width_multiplier = 1.0
         self.anim_state = "idle"
-        self.goku_img = pygame.image.load("Stickman fight/street-duel/src/images/Goku.png").convert_alpha()
+        # load Goku sprite from alongside this module (src/images/Goku.png)
+        import os
+        _img_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "images", "Goku.png")
+        self.goku_img = pygame.image.load(_img_path).convert_alpha()
         self.goku_base = self.goku_img
 
         # scale theo kích thước player

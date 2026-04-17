@@ -8,6 +8,7 @@ from entities.flail import Flail
 from entities.katana import Katana
 from entities.midnightblade import MidnightBlade
 from entities.weapon import Weapon
+from ai.ai_controller import AIController
 # safe import of project settings (use defaults if a name is missing)
 try:
     import settings
@@ -133,17 +134,35 @@ class Enemy(pygame.sprite.Sprite):
         self.attack_end_timer = None
         # enemy may randomly equip a weapon visually (not functional)
         self.equipped_weapon = random.choice([None, Katana(), Flail(), None, None])
+        # Delegate tactical decisions (movement, attack timing) to a
+        # state-machine AI so the enemy stops glueing itself to the player
+        # and swings its fists at random.
+        self.ai = AIController(self)
 
-    def update(self, dt, player_rect=None):
+    def start_attack(self, kind):
+        """Begin a punch or kick.  Called by the AI controller."""
         now = pygame.time.get_ticks()
-        if player_rect:
-            if abs(self.rect.centerx - player_rect.centerx) > 60:
-                self.vx = 2 if player_rect.centerx > self.rect.centerx else -2
-                self.facing_right = self.vx > 0
-            else:
-                self.vx = 0
+        duration = 220 if kind == "punch" else 260
+        self.attacking = True
+        self.attack_type = kind
+        self.attack_end_timer = now + duration
+        self.last_action_time = now
 
-        self.rect.x += self.vx
+    def jump(self, strength=11):
+        if self.on_ground:
+            self.vy = -strength
+            self.on_ground = False
+
+    def update(self, dt, player=None):
+        now = pygame.time.get_ticks()
+
+        # Tactical decisions (movement direction, attack timing, jumps)
+        # come from the AI controller; this method only owns the physics.
+        if player is not None:
+            self.ai.update(player)
+
+        # Physics integration.
+        self.rect.x += int(self.vx)
         self.vy += GRAVITY
         self.rect.y += int(self.vy)
         ground_y = pygame.display.get_surface().get_height() - GROUND_Y_OFFSET
@@ -152,13 +171,12 @@ class Enemy(pygame.sprite.Sprite):
             self.vy = 0
             self.on_ground = True
 
-        if now - self.last_action_time > self.next_action_delay:
-            self.last_action_time = now
-            self.next_action_delay = random.randint(700, 1600)
-            if random.random() < 0.6:
-                self.attacking = True
-                self.attack_type = random.choice(["punch", "kick"])
-                self.attack_end_timer = now + 220
+        # Keep the enemy on-screen so retreats never push it off the edge.
+        screen_w = pygame.display.get_surface().get_width()
+        if self.rect.left < 0:
+            self.rect.left = 0
+        elif self.rect.right > screen_w:
+            self.rect.right = screen_w
 
         if self.attack_end_timer and now > self.attack_end_timer:
             self.finish_attack()
@@ -311,7 +329,7 @@ class Game:
             return
 
         self.player.update(dt, game=self)
-        self.enemy.update(dt, player_rect=self.player.rect)
+        self.enemy.update(dt, player=self.player)
         self.items.update(dt)
         self.projectiles.update(dt)
 
